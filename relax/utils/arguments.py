@@ -1973,6 +1973,16 @@ def get_slime_extra_args_provider(add_custom_arguments=None):
                     "The timeline will be dumped to {timeline_dump_dir}/timeline_step_{{step}}.json"
                 ),
             )
+            parser.add_argument(
+                "--timeline-max-dumps",
+                type=int,
+                default=20,
+                help=(
+                    "Maximum number of timeline dump operations. Async runs may report "
+                    "metrics multiple times per step, so increase this value when traces "
+                    "for a longer profiling window are required. Default: 20."
+                ),
+            )
             return parser
 
         def add_debug_arguments(parser):

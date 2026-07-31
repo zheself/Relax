@@ -141,8 +141,15 @@ class MetricsService:
         # Initialize TimelineTrace adapter
         timeline_dump_dir = getattr(config, "timeline_dump_dir", None)
         if timeline_dump_dir:
-            self._timeline_adapter = TimelineTraceAdapter(timeline_dump_dir)
-            logger.info(f"TimelineTrace adapter enabled, dumping to: {timeline_dump_dir}")
+            timeline_max_dumps = getattr(config, "timeline_max_dumps", 20)
+            if timeline_max_dumps <= 0:
+                raise ValueError(f"timeline_max_dumps must be positive, got {timeline_max_dumps}")
+            self._timeline_adapter = TimelineTraceAdapter(timeline_dump_dir, max_dump=timeline_max_dumps)
+            logger.info(
+                "TimelineTrace adapter enabled, dumping to: %s (max dumps: %d)",
+                timeline_dump_dir,
+                timeline_max_dumps,
+            )
         else:
             self._timeline_adapter = None
 
