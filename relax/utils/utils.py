@@ -19,6 +19,7 @@ from relax.utils.types import Sample
 
 logger = get_logger(__name__)
 CURRENT_ROLLOUT_BATCH = []
+DEFAULT_SERVE_PORT = 8000
 
 
 def _extract_images_seqlens(multimodal_train_inputs) -> list[int]:
@@ -524,6 +525,29 @@ def process_args(args: Namespace, role: str) -> None:
         args.load = args.ref_load
 
 
+def get_serve_port() -> int:
+    """Return the configured Ray Serve HTTP port.
+
+    ``RELAX_SERVE_PORT`` allows multiple Relax jobs to share a host without
+    competing for the default Ray Serve port. The default remains 8000 for
+    backward compatibility.
+    """
+    raw_port = os.environ.get("RELAX_SERVE_PORT", str(DEFAULT_SERVE_PORT))
+    try:
+        port = int(raw_port)
+    except ValueError as error:
+        raise ValueError(f"RELAX_SERVE_PORT must be an integer, got {raw_port!r}") from error
+
+    if not 1 <= port <= 65535:
+        raise ValueError(f"RELAX_SERVE_PORT must be between 1 and 65535, got {port}")
+    return port
+
+
+def get_serve_http_options() -> Dict[str, Union[str, int]]:
+    """Return Ray Serve HTTP options using the configured port."""
+    return {"host": "0.0.0.0", "port": get_serve_port()}
+
+
 def get_serve_url(route_prefix: str = "") -> str:
     """Return an accessible HTTP URL for the current Ray Serve deployment.
 
@@ -559,7 +583,7 @@ def get_serve_url(route_prefix: str = "") -> str:
     if route_prefix and not route_prefix.startswith("/"):
         route_prefix = "/" + route_prefix
 
-    serve_url = f"http://{head_ip}:{8000}{route_prefix}"
+    serve_url = f"http://{head_ip}:{get_serve_port()}{route_prefix}"
     logger.info("Serve URL: %s", serve_url)
     return serve_url
 

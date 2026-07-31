@@ -179,6 +179,26 @@ class HealthStatus:
                 stale.append(role)
         return stale
 
+    def claim_stale_services(self) -> Dict[str, float]:
+        """Atomically mark and return services whose heartbeat is stale.
+
+        Checking staleness and marking a service unhealthy in one actor call
+        prevents a heartbeat that arrives between two separate RPCs from being
+        overwritten by an outdated stale snapshot.
+
+        Returns:
+            Mapping from role to heartbeat age in seconds.
+        """
+        current_time = time.time()
+        stale = {}
+        for role, state in self.state.items():
+            heartbeat_age = current_time - state.last_heartbeat
+            if state.healthy and state.task_running and heartbeat_age > self.HEARTBEAT_TIMEOUT:
+                state.healthy = False
+                state.error = "Heartbeat timeout"
+                stale[role] = heartbeat_age
+        return stale
+
     def get_current_step(self, role: str) -> int:
         """Get the current step for a service.
 
@@ -311,10 +331,12 @@ class HealthChecker:
                         logger.info("Stop event set after on_unhealthy callback, exiting check loop")
                         return
 
-                stale = ray.get(self.health_status.get_stale_services.remote())
-                for role in stale:
-                    logger.warning(f"Service {role} heartbeat stale (timeout), triggering restart")
-                    ray.get(self.health_status.mark_unhealthy.remote(role, "Heartbeat timeout"))
+                stale = ray.get(self.health_status.claim_stale_services.remote())
+                for role, heartbeat_age in stale.items():
+                    logger.warning(
+                        f"Service {role} heartbeat stale for {heartbeat_age:.1f}s "
+                        "(timeout), triggering restart"
+                    )
                     self.on_unhealthy(role)
                     if self._stop_event.is_set():
                         logger.info("Stop event set after on_unhealthy callback (stale), exiting check loop")

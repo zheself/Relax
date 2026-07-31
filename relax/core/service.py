@@ -21,6 +21,9 @@ logger = get_logger(__name__)
 
 
 class Service:
+    HEARTBEAT_INTERVAL_SECONDS = 10.0
+    HEARTBEAT_ACK_TIMEOUT_SECONDS = 5.0
+
     def __init__(
         self,
         cls: Any,
@@ -96,12 +99,22 @@ class Service:
         self._stop_heartbeat.clear()
 
         def _heartbeat_loop():
+            consecutive_failures = 0
             while not self._stop_heartbeat.is_set():
                 try:
-                    self.healthy.update_heartbeat.remote(self.role, 0)
+                    heartbeat_ref = self.healthy.update_heartbeat.remote(self.role, 0)
+                    ray.get(heartbeat_ref, timeout=self.HEARTBEAT_ACK_TIMEOUT_SECONDS)
+                    if consecutive_failures:
+                        logger.info(
+                            f"Heartbeat delivery recovered for {self.role} "
+                            f"after {consecutive_failures} consecutive failure(s)"
+                        )
+                    consecutive_failures = 0
                 except Exception as e:
-                    logger.debug(f"Heartbeat error for {self.role}: {e}")
-                time.sleep(10)
+                    consecutive_failures += 1
+                    if consecutive_failures == 1 and not self._stop_heartbeat.is_set():
+                        logger.warning(f"Heartbeat delivery failed for {self.role}: {e}")
+                self._stop_heartbeat.wait(self.HEARTBEAT_INTERVAL_SECONDS)
 
         self._heartbeat_thread = threading.Thread(target=_heartbeat_loop, daemon=True)
         self._heartbeat_thread.start()

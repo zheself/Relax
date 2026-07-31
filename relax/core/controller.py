@@ -46,7 +46,7 @@ from relax.utils.opd.opd_utils import (
     shutdown_managed_opd_teacher,
 )
 from relax.utils.training.ppo_utils import validate_ppo_config
-from relax.utils.utils import compute_dp_size, recovery_load_path
+from relax.utils.utils import compute_dp_size, get_serve_http_options, get_serve_url, recovery_load_path
 
 
 def _needs_rollout_manager_setup(serve_dict: dict) -> bool:
@@ -500,7 +500,7 @@ class Controller:
 
             # Send to metrics service
             response = requests.post(
-                "http://localhost:8000/metrics/log_error",
+                get_serve_url(route_prefix="/metrics/log_error"),
                 json={"error_message": error_message, "error_traceback": error_traceback},
                 timeout=5.0,
             )
@@ -933,7 +933,7 @@ class Controller:
         logger.info("[Global Restart] Ray re-initialized")
         try:
             serve.start(
-                http_options={"host": "0.0.0.0", "port": "8000"},
+                http_options=get_serve_http_options(),
                 detached=True,
             )
         except RuntimeError:
